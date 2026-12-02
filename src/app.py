@@ -79,13 +79,11 @@ def run(source: Path, weights: Path, conf: float, threshold: int, min_frames: in
     alert = CongestionAlert(threshold, min_frames)
     out.mkdir(parents=True, exist_ok=True)
     is_video = source.suffix.lower() in VIDEO_EXTS
-    if source.is_dir():
-        src = sorted(str(p) for p in source.iterdir() if p.suffix.lower() in IMG_EXTS)
-    else:
-        src = str(source)
 
     writer, rows = None, []
-    for i, res in enumerate(model.predict(source=src, conf=conf, imgsz=imgsz, stream=True, verbose=False, max_det=1000)):
+    # Folder/file path (not a list) so Ultralytics streams frames instead of batching everything at once.
+    preds = model.predict(source=str(source), conf=conf, imgsz=imgsz, stream=True, verbose=False, max_det=1000)
+    for i, res in enumerate(preds):
         counts = count_by_class(res.boxes.cls.tolist())
         active = alert.update(sum(counts))
         frame = annotate(res, counts, active)

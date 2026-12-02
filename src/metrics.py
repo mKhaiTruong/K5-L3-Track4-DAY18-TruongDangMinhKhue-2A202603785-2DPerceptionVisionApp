@@ -120,9 +120,12 @@ def collect_records(model, image_dir: Path, imgsz: int, n_cls: int, conf_floor: 
         conf_floor: Lowest confidence kept; thresholds below it cannot be evaluated.
     """
     label_dir = image_dir.parent.parent / "labels" / image_dir.name
-    images = sorted(str(p) for p in image_dir.iterdir() if p.suffix.lower() in {".jpg", ".jpeg", ".png"})
     records = []
-    for res in model.predict(source=images, conf=conf_floor, imgsz=imgsz, stream=True, verbose=False, max_det=1000):
+    # Pass the folder, not a list: a list source is sent to the GPU as ONE batch (OOM on 1000+ images).
+    preds = model.predict(
+        source=str(image_dir), conf=conf_floor, imgsz=imgsz, batch=16, stream=True, verbose=False, max_det=1000
+    )
+    for res in preds:
         path = Path(res.path)
         boxes = res.boxes
         records.append(make_record(
