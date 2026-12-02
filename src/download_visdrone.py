@@ -1,10 +1,12 @@
-"""Download VisDrone2019-DET via Ultralytics and record its source and size."""
+"""Download VisDrone2019-DET via Ultralytics and record its source and size.
 
-import argparse
+Data lands in Ultralytics' DATASETS_DIR (``<repo>/datasets`` when run from the repo root),
+which is git-ignored.
+"""
+
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ultralytics import settings
 from ultralytics.data.utils import check_det_dataset
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -16,27 +18,19 @@ def count_images(folder: Path) -> int:
     return sum(1 for p in folder.iterdir() if p.suffix.lower() in IMG_EXTS)
 
 
-def download(datasets_dir: Path) -> dict:
+def download() -> dict:
     """Download and convert VisDrone to YOLO format if it is not already present.
-
-    Args:
-        datasets_dir: Folder outside the repo where Ultralytics stores datasets.
 
     Returns:
         Dataset dict from Ultralytics with absolute split paths, e.g.
         ``{"path": ".../VisDrone", "train": ".../images/train", "names": {0: "pedestrian", ...}}``.
     """
-    settings.update({"datasets_dir": str(datasets_dir)})
     return check_det_dataset("VisDrone.yaml", autodownload=True)
 
 
 def main() -> None:
     """Download VisDrone and write a source log to docs/visdrone-download.txt."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--datasets-dir", type=Path, default=REPO_ROOT.parent / "datasets")
-    args = parser.parse_args()
-
-    data = download(args.datasets_dir.resolve())
+    data = download()
     lines = [
         "Source: VisDrone2019-DET (https://github.com/VisDrone/VisDrone-Dataset)",
         "Downloaded via: ultralytics check_det_dataset('VisDrone.yaml')",
