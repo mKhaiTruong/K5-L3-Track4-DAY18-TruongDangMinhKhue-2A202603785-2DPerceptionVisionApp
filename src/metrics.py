@@ -67,6 +67,7 @@ def make_record(image: Path, gt: tuple, pr_cls, pr_conf, pr_xyxy, n_cls: int, io
         "image": Path(image),
         "cls": pr_cls,
         "conf": pr_conf,
+        "xyxyn": pr_xyxy,
         "tp": match_tp(gt_cls, gt_xyxy, pr_cls, pr_conf, pr_xyxy, iou_thr),
         "gt_counts": np.bincount(gt_cls, minlength=n_cls)[:n_cls],
     }
