@@ -74,7 +74,8 @@ Kết quả test: Count error = 0.243
   nhưng bỏ sót phần lớn xe máy.
 
 **Phân tích lỗi** (5 ảnh có sai số đếm lớn nhất, lưu trong `docs/errors/`; xanh lá = nhãn, xanh dương = dự đoán đúng,
-đỏ = dự đoán sai). Cả 5 lỗi đều là **đếm thiếu**, không có ảnh nào đếm thừa nhiều.
+đỏ = dự đoán sai). Cả 5 ảnh đều **đếm thiếu**, không có ảnh nào đếm thừa nhiều (chỉ lác đác vài box đỏ). Lỗi 6
+lấy từ video demo, vì đây là lỗi lớp mà tổng số đếm không nhìn thấy được.
 
 1. **Vật ở xa, quá nhỏ sau khi resize** — `docs/errors/9999941_00000_d_0000031.jpg` (thật 28, đếm 10).
    ![](docs/errors/9999941_00000_d_0000031.jpg)
@@ -93,6 +94,25 @@ Kết quả test: Count error = 0.243
    Xe ba bánh chở trên thùng xe tải được gán nhãn riêng từng chiếc, đầu kéo và rơ-moóc là hai box chồng nhau;
    xe tải góc phải bị cột đèn che và cắt ở mép ảnh. Ảnh ngược sáng, mờ hơi nước. Một phần "lỗi" ở đây là do cách
    gán nhãn, cho thấy sai số đếm cũng phụ thuộc định nghĩa thế nào là "một xe".
+5. **Cảnh nông thôn: sót cả xe nhìn rõ + nhãn khó kiểm** — `docs/errors/9999973_00000_d_0000145.jpg` (thật 13, đếm 4).
+   ![](docs/errors/9999973_00000_d_0000145.jpg)
+   Cả 13 nhãn đều là ô tô. Model chỉ bắt đúng xe khách lớn màu trắng, trong khi khoảng 8 xe nhìn rõ bằng mắt thường
+   vẫn bị sót, kể cả chiếc bán tải trong bóng râm dù đầu xe lộ ra ngoài. Có 2–3 nhãn là xe ở xa, mờ, khó nhận ra kể cả
+   bằng mắt, và 1 box không rõ đang khoanh vật gì (có thể là nhãn lỗi). Ngược lại, chiếc xe con trắng mới lộ khoảng 1/5
+   ở mép ảnh được model đoán ra nhưng không có nhãn, nên bị tính là box sai (đỏ). Lỗi này cho thấy hai việc: model yếu
+   ở cảnh nông thôn thưa xe, và nhãn test cũng có chỗ đáng ngờ. Vì vậy một phần sai số đếm có thể đến từ nhãn chứ
+   không chỉ từ model, và cần rà tay nhãn test trước khi tin hoàn toàn vào con số 0.243.
+6. **Lẫn large ↔ car giữa các frame (video demo)** — `docs/demo/traffic_counts.csv`, `docs/demo/traffic_demo.mp4`.
+   Cảnh vòng xuyến gần như tĩnh, nên số xe mỗi lớp lẽ ra phải ít thay đổi giữa hai frame liền nhau. Thực tế, trong 467
+   bước chuyển frame có **303 bước** số `large` thay đổi (dao động 0–8). Ngoài ra có **46 bước** là đổi chỗ thuần:
+   `large` tăng k thì `car` giảm đúng k, còn `motor` không đổi. Tức là cùng một chiếc xe bị gọi là car ở frame này
+   và large ở frame sau. Lý do có thể là: `van` trong VisDrone được gộp vào `car` còn `truck`/`bus` vào `large`, mà
+   nhìn từ trên cao xe van, bán tải và xe tải nhỏ rất giống nhau. Hệ quả là tổng số xe (dùng cho cảnh báo) khá ổn định,
+   nhưng số đếm **theo lớp** thì không dùng được. Tính lại bằng lệnh:
+   ```
+   python -c "import csv;r=[[int(x[k]) for k in ('motor','car','large')] for x in csv.DictReader(open('docs/demo/traffic_counts.csv'))];d=[[b-a for a,b in zip(u,v)] for u,v in zip(r,r[1:])];print(sum(x[2]!=0 for x in d),sum(x[2]!=0 and x[2]==-x[1] and x[0]==0 for x in d))"
+   # in ra: 303 46
+   ```
 
 **Giới hạn của phép đo:** test chỉ 80 ảnh từ 17 cảnh, toàn bộ là ảnh drone ở Trung Quốc, chưa có ảnh giao thông
 Việt Nam; nhãn test là nhãn gốc VisDrone, chưa được rà tay; sai số đếm tính trên tổng số xe nên đếm thừa và đếm thiếu
