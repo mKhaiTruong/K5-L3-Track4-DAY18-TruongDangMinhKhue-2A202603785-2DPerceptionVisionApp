@@ -111,7 +111,33 @@ Demo: chạy app trên 80 ảnh test, cảnh báo bật ở 15 ảnh. Lưu trong
 (`9999979_00000_d_0000017_out.jpg`, `9999947_00000_d_0000007_out.jpg`), 2 ảnh không cảnh báo
 (`9999938_00000_d_0000044_out.jpg`, `9999938_00000_d_0000013_out.jpg`) và bảng đếm `docs/demo/test_counts.csv`.
 
+Tiêu chí chọn 4 ảnh demo: **chọn tay** để minh hoạ đủ hai trạng thái (có / không cảnh báo), không phải mẫu ngẫu nhiên.
+Kết quả đầy đủ của cả 80 ảnh nằm trong `docs/demo/test_counts.csv`, nên người đọc có thể tự kiểm tra các ảnh còn lại.
+
 ![](docs/demo/9999979_00000_d_0000017_out.jpg)
+
+**Demo video** ([`docs/demo/traffic_demo.mp4`](docs/demo/traffic_demo.mp4), H.264, 3 MB): đây là video drone quay một
+vòng xuyến, nằm **ngoài** VisDrone (model chưa từng thấy cảnh này). Lệnh chạy:
+
+```
+python src/app.py --source traffic.mp4 --vid-stride 2 --min-frames 10 --threshold 70
+```
+
+- Video 4K dọc được thu nhỏ về 540×960 rồi mới vẽ. Với `--vid-stride 2`, app xử lý 1 frame trong 2 và ghi ra ở 25 fps,
+  nên video demo chạy **nhanh gấp 2 lần** thực tế.
+- Kết quả trên 468 frame (`docs/demo/traffic_counts.csv`): tổng số xe mỗi frame từ 54 đến 78 (trung bình 65.7). Cảnh báo
+  bật ở 141 frame và đổi trạng thái 4 lần (bật ở frame 9, tắt ở frame 112, bật ở frame 209, tắt ở frame 247). Nhờ debounce
+  10 frame, cảnh báo không chớp dù số đếm dao động quanh ngưỡng.
+- Ngưỡng 70 được **chọn tay cho riêng video này**: cảnh vòng xuyến lúc nào cũng có khoảng 55 xe trở lên, nên dùng ngưỡng
+  40 thì cảnh báo sẽ bật suốt video. Ngưỡng này chưa được hiệu chỉnh trên dữ liệu có nhãn, nên chỉ dùng để minh hoạ
+  cơ chế cảnh báo.
+- Số đếm trên video **không có nhãn thật** để so, nên không dùng làm số đo chính. Số đo chính nằm ở mục 4 (đo trên tập
+  test). Trên video cũng thấy lớp large↔car bị lẫn nhau giữa các frame (xem mục 4).
+
+Nguồn video: [An aerial view of a roundabout with cars](https://www.pexels.com/video/an-aerial-view-of-a-roundabout-with-cars-19735712/)
+của **AltafShah** trên Pexels ("An aerial shot showcasing traffic flow at a bustling roundabout"), dùng theo
+[Pexels License](https://www.pexels.com/license/) (miễn phí, không bắt buộc ghi nguồn, nhưng vẫn ghi ở đây).
+File gốc `traffic.mp4` không commit vào repo (nặng), bạn tải lại từ link trên.
 
 ## 6. Thử nghiệm thêm (tuỳ chọn)
 
