@@ -68,12 +68,13 @@ def annotate(result, counts: list[int], alert: bool):
 
 def run(
     source: Path, weights: Path, conf: float, threshold: int, min_frames: int, imgsz: int, out: Path,
-    show: bool = False,
+    show: bool = False, vid_stride: int = 1,
 ) -> Path:
     """Run detection + counting + alerting over an image, a folder of images or a video.
 
     Args:
         show: Also display frames live in a window (press ``q`` to stop early).
+        vid_stride: Process every n-th video frame (2 halves the work on 50 fps video).
 
     Returns:
         Path of the per-frame CSV (columns: frame, motor, car, large, total, alert).
@@ -90,7 +91,8 @@ def run(
 
     writer, rows = None, []
     # Folder/file path (not a list) so Ultralytics streams frames instead of batching everything at once.
-    preds = model.predict(source=str(source), conf=conf, imgsz=imgsz, stream=True, verbose=False, max_det=1000)
+    preds = model.predict(source=str(source), conf=conf, imgsz=imgsz, stream=True, verbose=False, max_det=1000,
+                          vid_stride=vid_stride)
     tick = time.perf_counter()
     for i, res in enumerate(preds):
         counts = count_by_class(res.boxes.cls.tolist())
@@ -101,9 +103,9 @@ def run(
             fps, tick = 1 / max(now - tick, 1e-6), now
             view = frame.copy()
             cv2.putText(view, f"{fps:.1f} FPS", (view.shape[1] - 230, 42), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 255, 255), 2)
-            scale = 1280 / max(view.shape[1], 1)
+            scale = min(1280 / view.shape[1], 720 / view.shape[0])  # fit landscape and portrait screens
             if scale < 1:
-                view = cv2.resize(view, (1280, int(view.shape[0] * scale)))
+                view = cv2.resize(view, (int(view.shape[1] * scale), int(view.shape[0] * scale)))
             cv2.imshow("DroneCount", view)
             if cv2.waitKey(1 if is_video else 800) & 0xFF == ord("q"):
                 break
@@ -140,10 +142,11 @@ def main() -> None:
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--out", type=Path, default=REPO_ROOT / "docs" / "demo")
     parser.add_argument("--show", action="store_true", help="display frames live (press q to stop)")
+    parser.add_argument("--vid-stride", type=int, default=1, help="process every n-th video frame")
     args = parser.parse_args()
 
     conf = args.conf if args.conf is not None else float((REPO_ROOT / "models" / "conf.txt").read_text().strip())
-    run(args.source, args.weights, conf, args.threshold, args.min_frames, args.imgsz, args.out, args.show)
+    run(args.source, args.weights, conf, args.threshold, args.min_frames, args.imgsz, args.out, args.show, args.vid_stride)
 
 
 if __name__ == "__main__":
