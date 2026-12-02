@@ -51,18 +51,45 @@ def count_by_class(cls_ids, n_cls: int = len(NAMES)) -> list[int]:
     return counts
 
 
-def annotate(result, counts: list[int], alert: bool):
-    """Draw boxes, per-class counts and the alert banner on one frame; returns a BGR image."""
+# BGR colors per class: motor = orange, car = blue, large = purple.
+COLORS = [(0, 140, 255), (255, 150, 0), (200, 60, 160)]
+
+
+def fit_size(w: int, h: int, max_w: int = 1280, max_h: int = 960) -> tuple[int, int]:
+    """Return a size that fits ``(w, h)`` inside ``max_w x max_h`` keeping aspect ratio, never upscaling."""
+    scale = min(1.0, max_w / w, max_h / h)
+    return int(w * scale), int(h * scale)
+
+
+def annotate(result, counts: list[int], alert: bool, fps: float | None = None):
+    """Draw boxes, per-class counts and the alert banner on one frame; returns a BGR image.
+
+    The frame is downscaled to display size FIRST and drawn on afterwards, so boxes and text stay
+    sharp on 4K input instead of being shrunk into unreadable pixels.
+    """
     import cv2
 
-    img = result.plot(labels=False, line_width=1)
-    text = " | ".join(f"{n}: {c}" for n, c in zip(NAMES, counts)) + f" | total: {sum(counts)}"
-    cv2.rectangle(img, (0, 0), (img.shape[1], 60), (40, 40, 40), -1)
-    cv2.putText(img, text, (15, 42), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 2)
+    h, w = result.orig_img.shape[:2]
+    W, H = fit_size(w, h)
+    img = cv2.resize(result.orig_img, (W, H), interpolation=cv2.INTER_AREA) if (W, H) != (w, h) else result.orig_img.copy()
+    for (x1, y1, x2, y2), c in zip(result.boxes.xyxyn.tolist(), result.boxes.cls.tolist()):
+        cv2.rectangle(img, (int(x1 * W), int(y1 * H)), (int(x2 * W), int(y2 * H)), COLORS[int(c)], 2)
+
+    fs = max(0.45, min(1.0, W / 1000))  # font scale follows frame width
+    bar = int(36 * fs) + 14
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    cv2.rectangle(img, (0, 0), (W, bar), (40, 40, 40), -1)
+    x = 10
+    for name, c, color in zip(NAMES, counts, COLORS):
+        label = f"{name}:{c}"
+        cv2.putText(img, label, (x, bar - 12), font, fs, color, 2, cv2.LINE_AA)
+        x += cv2.getTextSize(label, font, fs, 2)[0][0] + int(18 * fs)
+    cv2.putText(img, f"total:{sum(counts)}", (x, bar - 12), font, fs, (255, 255, 255), 2, cv2.LINE_AA)
+    if fps is not None:
+        cv2.putText(img, f"{fps:.1f} FPS", (10, 2 * bar), font, fs, (0, 255, 255), 2, cv2.LINE_AA)
     if alert:
-        h = img.shape[0]
-        cv2.rectangle(img, (0, h - 70), (img.shape[1], h), (0, 0, 200), -1)
-        cv2.putText(img, "CONGESTION ALERT", (15, h - 20), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (255, 255, 255), 3)
+        cv2.rectangle(img, (0, H - bar - 10), (W, H), (0, 0, 200), -1)
+        cv2.putText(img, "CONGESTION ALERT", (10, H - 18), font, fs * 1.3, (255, 255, 255), 2, cv2.LINE_AA)
     return img
 
 
@@ -94,19 +121,16 @@ def run(
     preds = model.predict(source=str(source), conf=conf, imgsz=imgsz, stream=True, verbose=False, max_det=1000,
                           vid_stride=vid_stride)
     tick = time.perf_counter()
+    if show:
+        cv2.namedWindow("DroneCount", cv2.WINDOW_NORMAL)  # resizable window
     for i, res in enumerate(preds):
         counts = count_by_class(res.boxes.cls.tolist())
         active = alert.update(sum(counts))
-        frame = annotate(res, counts, active)
+        now = time.perf_counter()
+        fps, tick = 1 / max(now - tick, 1e-6), now
+        frame = annotate(res, counts, active, fps if show else None)
         if show:
-            now = time.perf_counter()
-            fps, tick = 1 / max(now - tick, 1e-6), now
-            view = frame.copy()
-            cv2.putText(view, f"{fps:.1f} FPS", (view.shape[1] - 230, 42), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 255, 255), 2)
-            scale = min(1280 / view.shape[1], 720 / view.shape[0])  # fit landscape and portrait screens
-            if scale < 1:
-                view = cv2.resize(view, (int(view.shape[1] * scale), int(view.shape[0] * scale)))
-            cv2.imshow("DroneCount", view)
+            cv2.imshow("DroneCount", frame)
             if cv2.waitKey(1 if is_video else 800) & 0xFF == ord("q"):
                 break
         name = Path(res.path).stem if not is_video else f"frame{i:05d}"
