@@ -17,7 +17,12 @@ dùng ảnh drone hoặc camera giám sát góc cao để biết lúc nào cần
 
 **Nguồn:** VisDrone2019-DET (AISKYEYE, Đại học Thiên Tân), tải qua Ultralytics `VisDrone.yaml` bằng `src/download_visdrone.py`
 (log: `docs/visdrone-download.txt`). Ảnh chụp từ drone ở nhiều thành phố Trung Quốc, nhãn box do nhóm tác giả gán tay.
-License: TODO xác nhận trên trang VisDrone (theo hiểu biết hiện tại: chỉ dùng cho nghiên cứu / học thuật, phi thương mại).
+License: đã kiểm tra ngày 02/12/2026 trên [README chính thức](https://github.com/VisDrone/VisDrone-Dataset) và
+[aiskyeye.com](http://aiskyeye.com/): **không có license ghi rõ** (repo GitHub cũng không có file LICENSE). Câu duy nhất
+liên quan là "Researchers can use test-dev to publish papers". Vì vậy bài này coi VisDrone là dữ liệu **chỉ dùng cho
+nghiên cứu / học tập, phi thương mại**: không phân phối lại dataset (repo chỉ có vài ảnh demo/lỗi để minh hoạ), và
+trích dẫn đúng bài báo tác giả yêu cầu: Zhu et al., *Detection and Tracking Meet Drones Challenge*, IEEE TPAMI 44(11),
+2021. Muốn dùng thương mại thì phải liên hệ nhóm tác giả.
 
 **Phần tải về:** toàn bộ ảnh và nhãn gốc (train 6471 · val 548 · test-dev 1610 ảnh, 10 lớp).
 
@@ -28,7 +33,12 @@ License: TODO xác nhận trên trang VisDrone (theo hiểu biết hiện tại:
   để train nhanh trên Kaggle, lấy ngẫu nhiên 2000 ảnh train (`--max-train 2000`).
 - Chia lại theo nguồn (xem dưới), kiểm tra tự động không có cảnh nào nằm ở hai split (`check_disjoint`, có unit test).
 - Danh sách ảnh và split từng ảnh: `docs/manifest.csv`; thống kê: `docs/data-stats.txt`.
-- Soát nhãn: TODO rà tay toàn bộ 80 ảnh test bằng ảnh vẽ nhãn, ghi số box đã sửa theo loại.
+- **Soát nhãn** (`docs/label-review.csv`): rà tay **80/80 ảnh test (2547 box)** trên ảnh đã vẽ nhãn. Lỗi thấy rõ chỉ
+  **10 box (0.4%)**: 6 thiếu nhãn, 4 box không khoanh vật gì, 0 sai lớp. Nhãn test **giữ nguyên** để kết quả so sánh
+  được với nhãn gốc. Tuy vậy **647 box (25%) không kiểm được bằng mắt** trên 1 frame, do ba nguyên nhân chính:
+  (1) xe ở xa hoặc kẹt dày, nặng nhất là motor; (2) ánh sáng: ban đêm, bóng râm, xe sáng màu bị đèn neon làm chói;
+  (3) góc nhìn thẳng từ trên xuống, khi đó large gần như chỉ phân biệt với car qua chiều dài xe (3 ảnh có box large
+  trông như car, khớp với lỗi 6 ở mục 4). Xe đạp, xe ba bánh gán `motor` là đúng theo cách gộp lớp ở trên, không phải lỗi.
 
 | Split | Ảnh | Cảnh (scene) | Box motor / car / large |
 |---|---:|---:|---|
@@ -96,7 +106,7 @@ lấy từ video demo, vì đây là lỗi lớp mà tổng số đếm không n
    gán nhãn, cho thấy sai số đếm cũng phụ thuộc định nghĩa thế nào là "một xe".
 5. **Cảnh nông thôn: sót cả xe nhìn rõ + nhãn khó kiểm** — `docs/errors/9999973_00000_d_0000145.jpg` (thật 13, đếm 4).
    ![](docs/errors/9999973_00000_d_0000145.jpg)
-   Cả 13 nhãn đều là ô tô. Model chỉ bắt đúng xe khách lớn màu trắng, trong khi khoảng 8 xe nhìn rõ bằng mắt thường
+   13 nhãn gồm 6 car, 4 large, 3 motor. Model chỉ bắt đúng xe khách lớn màu trắng, trong khi khoảng 8 xe nhìn rõ bằng mắt thường
    vẫn bị sót, kể cả chiếc bán tải trong bóng râm dù đầu xe lộ ra ngoài. Có 2–3 nhãn là xe ở xa, mờ, khó nhận ra kể cả
    bằng mắt, và 1 box không rõ đang khoanh vật gì (có thể là nhãn lỗi). Ngược lại, chiếc xe con trắng mới lộ khoảng 1/5
    ở mép ảnh được model đoán ra nhưng không có nhãn, nên bị tính là box sai (đỏ). Lỗi này cho thấy hai việc: model yếu
@@ -115,7 +125,7 @@ lấy từ video demo, vì đây là lỗi lớp mà tổng số đếm không n
    ```
 
 **Giới hạn của phép đo:** test chỉ 80 ảnh từ 17 cảnh, toàn bộ là ảnh drone ở Trung Quốc, chưa có ảnh giao thông
-Việt Nam; nhãn test là nhãn gốc VisDrone, chưa được rà tay; sai số đếm tính trên tổng số xe nên đếm thừa và đếm thiếu
+Việt Nam; nhãn test là nhãn gốc VisDrone, đã rà tay (mục 2) nhưng 25% box không kiểm được bằng mắt; sai số đếm tính trên tổng số xe nên đếm thừa và đếm thiếu
 ở hai lớp khác nhau có thể bù trừ nhau.
 
 ## 5. App
