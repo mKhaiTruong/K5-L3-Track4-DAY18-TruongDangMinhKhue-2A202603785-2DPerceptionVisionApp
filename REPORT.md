@@ -171,17 +171,40 @@ File gốc `traffic.mp4` không commit vào repo (nặng), bạn tải lại t�
 
 ## 6. Thử nghiệm thêm (tuỳ chọn)
 
-Chưa làm. Dự định: train lại với `imgsz=1280` (cùng dữ liệu, cùng số epoch) và so sánh recall motor và sai số đếm
-trên cùng tập val, vì lỗi chính hiện tại là xe nhỏ bị mất chi tiết khi resize về 640.
+**Train lại với `imgsz=1280`**, vì lỗi chính hiện tại là xe nhỏ mất chi tiết khi resize về 640 (lỗi 1, và 25% nhãn
+test khó nhìn do xe ở xa, xem mục 2). Mọi thứ khác giữ nguyên: cùng dữ liệu, 20 epoch, `batch=16`, `seed=0`, Kaggle T4.
+So sánh **chỉ trên val** (1120 ảnh), cùng cách match IoU ≥ 0.5 của `src/select_conf.py`; **test không được chạy** cho
+bản 1280.
+
+| Val, conf = 0.2 | 640 (model chính) | 1280 |
+|---|---:|---:|
+| Recall motor | 0.284 | **0.568** |
+| Recall car / large | 0.738 / 0.322 | **0.851 / 0.537** |
+| Sai số đếm | 0.243 | **0.191** |
+| mAP50 (epoch 20) | 0.479 | **0.669** |
+| Thời gian train | ~11 phút | ~37 phút (3.3×) |
+
+- Bản 1280 tốt hơn ở **mọi** ngưỡng (quét 0.05 → 0.70; log: `docs/val-conf-sweep-1280.csv`, `docs/train-log-1280.csv`). Recall motor tăng gấp đôi, đúng
+  với giả thuyết "xe nhỏ bị mất khi resize".
+- Nếu áp đúng luật chọn ngưỡng ở mục 3 (ưu tiên recall motor ≥ 0.7) thì luật sẽ chọn conf 0.05 (recall motor 0.732),
+  nhưng sai số đếm lên tới 0.891. Không ngưỡng nào đạt cả hai mục tiêu. Ngưỡng cân bằng nhất là conf 0.25
+  (recall motor 0.518, sai số đếm 0.182 ≤ 0.2).
+- **Không đổi model chính**, vì hai lý do: (1) hết thời gian để chạy test một lần và làm lại video demo cho đúng quy trình;
+  (2) app chạy trên CPU sẽ chậm khoảng 4 lần với ảnh 1280. Số liệu ở mục 3–5 vẫn là của bản 640.
+- Chạy lại: giống mục 8 nhưng dùng `python src/train.py --epochs 20 --imgsz 1280 --device 0` và
+  `python src/select_conf.py --imgsz 1280` (script này ghi đè `models/conf.txt` và `docs/val-conf-sweep.csv`, nên hãy chạy
+  trên một bản clone riêng).
 
 ## 7. Hạn chế và bước tiếp
 
 - **Sẽ hỏng ở đâu ngoài đời:** xe máy dày đặc kiểu Việt Nam (recall motor hiện chỉ ~0.27, nên số đếm thấp hơn thực
   tế và cảnh báo bật trễ); ban đêm, mưa, ngược sáng; drone bay cao hoặc nhìn thẳng xuống; camera cố định ở góc khác
   góc drone. Ngưỡng N = 40 chọn tạm, chưa hiệu chỉnh theo từng điểm giám sát.
-- **Nếu có thêm một tuần:** train với ảnh lớn hơn (1280) hoặc cắt ảnh thành tile (SAHI) để giữ chi tiết xe nhỏ;
-  dùng toàn bộ 6471 ảnh train và nhiều epoch hơn; thu thêm ảnh/video giao thông Việt Nam từ góc cao, auto-label bằng
-  model hiện tại rồi sửa tay; rà tay toàn bộ nhãn test; chọn N theo dữ liệu lịch sử của từng điểm giám sát.
+- **Nếu có thêm một tuần:** chuyển sang bản 1280 (đã thắng trên val, mục 6), chạy test một lần, rồi thử thêm cắt ảnh
+  thành tile (SAHI) cho xe rất nhỏ; dùng toàn bộ 6471 ảnh train và nhiều epoch hơn; thu thêm ảnh/video giao thông Việt
+  Nam từ góc cao, auto-label bằng model hiện tại rồi sửa tay; chọn N theo dữ liệu lịch sử của từng điểm giám sát;
+  tách lớp `motor` thành 2 bánh / 3 bánh, và xem lại ranh giới van/large (mục 2, lỗi 6). Với ban đêm: dùng drone
+  gắn camera nhiệt, vì động cơ xe nóng nên nổi rõ trên nền đường mà không cần ánh sáng.
 
 ## 8. Cách chạy lại
 
