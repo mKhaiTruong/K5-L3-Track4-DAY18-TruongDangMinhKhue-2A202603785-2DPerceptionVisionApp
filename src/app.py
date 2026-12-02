@@ -66,12 +66,20 @@ def annotate(result, counts: list[int], alert: bool):
     return img
 
 
-def run(source: Path, weights: Path, conf: float, threshold: int, min_frames: int, imgsz: int, out: Path) -> Path:
+def run(
+    source: Path, weights: Path, conf: float, threshold: int, min_frames: int, imgsz: int, out: Path,
+    show: bool = False,
+) -> Path:
     """Run detection + counting + alerting over an image, a folder of images or a video.
+
+    Args:
+        show: Also display frames live in a window (press ``q`` to stop early).
 
     Returns:
         Path of the per-frame CSV (columns: frame, motor, car, large, total, alert).
     """
+    import time
+
     import cv2
     from ultralytics import YOLO
 
@@ -83,10 +91,22 @@ def run(source: Path, weights: Path, conf: float, threshold: int, min_frames: in
     writer, rows = None, []
     # Folder/file path (not a list) so Ultralytics streams frames instead of batching everything at once.
     preds = model.predict(source=str(source), conf=conf, imgsz=imgsz, stream=True, verbose=False, max_det=1000)
+    tick = time.perf_counter()
     for i, res in enumerate(preds):
         counts = count_by_class(res.boxes.cls.tolist())
         active = alert.update(sum(counts))
         frame = annotate(res, counts, active)
+        if show:
+            now = time.perf_counter()
+            fps, tick = 1 / max(now - tick, 1e-6), now
+            view = frame.copy()
+            cv2.putText(view, f"{fps:.1f} FPS", (view.shape[1] - 230, 42), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 255, 255), 2)
+            scale = 1280 / max(view.shape[1], 1)
+            if scale < 1:
+                view = cv2.resize(view, (1280, int(view.shape[0] * scale)))
+            cv2.imshow("DroneCount", view)
+            if cv2.waitKey(1 if is_video else 800) & 0xFF == ord("q"):
+                break
         name = Path(res.path).stem if not is_video else f"frame{i:05d}"
         rows.append([name, *counts, sum(counts), int(active)])
         if is_video:
@@ -98,6 +118,8 @@ def run(source: Path, weights: Path, conf: float, threshold: int, min_frames: in
             cv2.imwrite(str(out / f"{name}_out.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
     if writer is not None:
         writer.release()
+    if show:
+        cv2.destroyAllWindows()
 
     csv_path = out / f"{source.stem}_counts.csv"
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
@@ -117,10 +139,11 @@ def main() -> None:
     parser.add_argument("--min-frames", type=int, default=1, help="consecutive frames to switch alert state")
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--out", type=Path, default=REPO_ROOT / "docs" / "demo")
+    parser.add_argument("--show", action="store_true", help="display frames live (press q to stop)")
     args = parser.parse_args()
 
     conf = args.conf if args.conf is not None else float((REPO_ROOT / "models" / "conf.txt").read_text().strip())
-    run(args.source, args.weights, conf, args.threshold, args.min_frames, args.imgsz, args.out)
+    run(args.source, args.weights, conf, args.threshold, args.min_frames, args.imgsz, args.out, args.show)
 
 
 if __name__ == "__main__":
