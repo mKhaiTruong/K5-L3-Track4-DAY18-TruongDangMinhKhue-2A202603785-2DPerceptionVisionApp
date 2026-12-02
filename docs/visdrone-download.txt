@@ -1,0 +1,8 @@
+Source: VisDrone2019-DET (https://github.com/VisDrone/VisDrone-Dataset)
+Downloaded via: ultralytics check_det_dataset('VisDrone.yaml')
+Date (UTC): 2026-12-02 03:52
+Root: /kaggle/working/repo/datasets/VisDrone
+Classes: {0: 'pedestrian', 1: 'people', 2: 'bicycle', 3: 'car', 4: 'van', 5: 'truck', 6: 'tricycle', 7: 'awning-tricycle', 8: 'bus', 9: 'motor'}
+train: 6471 images (/kaggle/working/repo/datasets/VisDrone/images/train)
+val: 548 images (/kaggle/working/repo/datasets/VisDrone/images/val)
+test: 1610 images (/kaggle/working/repo/datasets/VisDrone/images/test)

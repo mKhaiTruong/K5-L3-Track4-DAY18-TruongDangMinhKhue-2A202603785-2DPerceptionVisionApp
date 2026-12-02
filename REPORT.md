@@ -1,7 +1,5 @@
 # DroneCount: đếm xe và cảnh báo ùn tắc từ ảnh góc cao
 
-> Giữ đủ 8 tiêu đề. Viết ít nhất 10 từ ở mỗi mục bắt buộc, rồi xóa các dòng gợi ý. Mục 6 có thể để trống nội dung.
-
 ## 1. Ý tưởng
 
 **App làm gì:** nhận ảnh chụp từ drone hoặc camera đặt cao, phát hiện và đếm phương tiện theo 3 nhóm
@@ -17,35 +15,139 @@ dùng ảnh drone hoặc camera giám sát góc cao để biết lúc nào cần
 
 ## 2. Dữ liệu (data card)
 
-**Nguồn:** dựa trên VisDrone2019-DET (tải qua Ultralytics, `VisDrone.yaml`). License: TODO (xác nhận trên trang VisDrone).
-Phần tải về và phần tự làm được ghi tách riêng bên dưới.
+**Nguồn:** VisDrone2019-DET (AISKYEYE, Đại học Thiên Tân), tải qua Ultralytics `VisDrone.yaml` bằng `src/download_visdrone.py`
+(log: `docs/visdrone-download.txt`). Ảnh chụp từ drone ở nhiều thành phố Trung Quốc, nhãn box do nhóm tác giả gán tay.
+License: TODO xác nhận trên trang VisDrone (theo hiểu biết hiện tại: chỉ dùng cho nghiên cứu / học thuật, phi thương mại).
 
-**Phần tự làm:**
-- Tuyển chọn: TODO tiêu chí lọc, số ảnh trước → sau khi lọc.
-- Gộp lớp: 10 lớp gốc → 3 lớp (`motor` = motor + bicycle + tricycle + awning-tricycle?, `car` = car + van, `large` = bus + truck); bỏ pedestrian/people.
-- Soát và sửa nhãn: TODO số ảnh đã rà, số box đã sửa theo loại (thiếu box, sai lớp, box lệch); toàn bộ ảnh test được rà tay.
+**Phần tải về:** toàn bộ ảnh và nhãn gốc (train 6471 · val 548 · test-dev 1610 ảnh, 10 lớp).
 
-**Chia train / val / test:** gom ảnh theo prefix tên file (id cảnh/video của VisDrone) rồi chia theo nhóm, nên ảnh cùng cảnh
-không nằm ở hai split. TODO số ảnh mỗi split.
+**Phần tự làm** (`src/build_dataset.py`, chạy lại ra cùng kết quả với `seed=0`):
+- Gộp lớp cho bài toán đếm xe: 10 lớp → 3 lớp `motor` = motor + bicycle + tricycle + awning-tricycle,
+  `car` = car + van, `large` = bus + truck; bỏ pedestrian/people vì app chỉ đếm phương tiện.
+- Tuyển chọn: chỉ giữ ảnh có ≥ 10 phương tiện (cảnh giao thông có ý nghĩa cho cảnh báo ùn tắc);
+  để train nhanh trên Kaggle, lấy ngẫu nhiên 2000 ảnh train (`--max-train 2000`).
+- Chia lại theo nguồn (xem dưới), kiểm tra tự động không có cảnh nào nằm ở hai split (`check_disjoint`, có unit test).
+- Danh sách ảnh và split từng ảnh: `docs/manifest.csv`; thống kê: `docs/data-stats.txt`.
+- Soát nhãn: TODO rà tay toàn bộ 80 ảnh test bằng ảnh vẽ nhãn, ghi số box đã sửa theo loại.
 
-**Riêng tư:** ảnh chụp từ độ cao lớn, mặt người và biển số không nhận diện được. TODO kiểm lại khi rà ảnh test.
+| Split | Ảnh | Cảnh (scene) | Box motor / car / large |
+|---|---:|---:|---|
+| train | 2000 | 188 | 18519 / 64706 / 6979 |
+| val | 1120 | 33 | 9790 / 25685 / 2987 |
+| test | 80 | 17 | 449 / 1861 / 237 |
+
+**Chia train / val / test theo nguồn:** prefix tên file VisDrone (vd `0000074` trong `0000074_16210_d_0000032.jpg`)
+là id cảnh/video. Train và val lấy từ pool VisDrone train+val, chia theo hash của id cảnh (15% cảnh vào val),
+nên frame cùng một cảnh luôn nằm chung một tập. Test lấy từ VisDrone test-dev, loại mọi cảnh đã xuất hiện trong
+train/val, rồi lấy ngẫu nhiên 80 ảnh để có thể rà tay. Test chỉ được dùng một lần sau khi chốt model và ngưỡng.
+
+**Riêng tư:** ảnh chụp từ drone ở độ cao lớn, mặt người và biển số gần như không nhận diện được; repo chỉ chứa
+vài ảnh demo/lỗi đã thu nhỏ, không chứa dataset.
 
 ## 3. Model và train
-> Ghi bài toán, mô hình, cấu hình và lý do chọn. Ghi nơi train, thời gian và đường dẫn log Coach mở được, chẳng hạn `docs/train-log.csv`.
+
+- **Bài toán:** object detection 3 lớp, đếm số box mỗi lớp.
+- **Model:** YOLO26n (bản nhỏ nhất, mới nhất của Ultralytics, 2.4M tham số), fine-tune từ trọng số COCO.
+  Chọn bản nano để train nhanh trên GPU miễn phí và chạy app được cả trên CPU.
+- **Cấu hình:** 20 epoch, `imgsz=640`, `batch=16`, augmentation mặc định của Ultralytics (mosaic, flip, HSV),
+  `seed=0`, `deterministic=True`. Đầy đủ: `docs/train-args.yaml`.
+- **Nơi train:** Kaggle Notebook, GPU Tesla T4; khoảng 23 giây/epoch, tổng ~11 phút.
+- **Log:** `docs/train-log.csv` (loss và metric val theo từng epoch). Epoch 20 trên val: mAP50 = 0.479,
+  mAP50-95 = 0.282; theo lớp mAP50 motor 0.308 · car 0.748 · large 0.381.
+- **Chọn ngưỡng trên val** (`src/select_conf.py`, kết quả `docs/val-conf-sweep.csv`): quét conf 0.05 → 0.70,
+  chọn ngưỡng có sai số đếm thấp nhất trong các ngưỡng đạt recall motor ≥ 0.7. Không ngưỡng nào đạt 0.7
+  (ở conf 0.05 recall motor chỉ 0.47 nhưng sai số đếm 1.01 do quá nhiều box sai), nên chọn ngưỡng có sai số đếm
+  thấp nhất: **conf = 0.2** (val: recall motor 0.284, sai số đếm 0.243). Ngưỡng lưu ở `models/conf.txt`,
+  trọng số ở `models/final.pt`.
 
 ## 4. Đo trung thực
-> Ghi một dòng theo mẫu `Kết quả test: Accuracy = 0.87`. Dùng chỉ số và giá trị của bạn. Ghi số ảnh test, ngưỡng nếu có và đường dẫn log, chẳng hạn `docs/test-metrics.txt`.
->
-> Kèm ảnh và giải thích cho ít nhất ba lỗi thật nếu tập test có đủ. Nếu có dưới ba lỗi, ghi số lỗi và phân tích toàn bộ lỗi thấy được. Nếu không có lỗi, ghi rõ và nêu giới hạn của tập test.
+
+Kết quả test: Recall motor = 0.265
+
+Kết quả test: Count error = 0.243
+
+- 80 ảnh test (17 cảnh chưa từng thấy), conf = 0.2 chốt trên val, box đúng khi IoU ≥ 0.5 cùng lớp.
+- Theo lớp: motor recall 0.265 / precision 0.484 · car 0.642 / 0.657 · large 0.392 / 0.560.
+  mAP50 (Ultralytics) = 0.429, mAP50-95 = 0.241.
+- Log: `docs/test-metrics.txt`, từng ảnh: `docs/test-per-image.csv`. Chạy bằng `src/evaluate.py`.
+- **Kết luận:** chưa đạt mục tiêu ở mục 1 (recall motor ≥ 0.7, sai số đếm ≤ 20%). Model đếm ô tô tương đối ổn
+  nhưng bỏ sót phần lớn xe máy.
+
+**Phân tích lỗi** (5 ảnh có sai số đếm lớn nhất, lưu trong `docs/errors/`; xanh lá = nhãn, xanh dương = dự đoán đúng,
+đỏ = dự đoán sai). Cả 5 lỗi đều là **đếm thiếu**, không có ảnh nào đếm thừa nhiều.
+
+1. **Vật ở xa, quá nhỏ sau khi resize** — `docs/errors/9999941_00000_d_0000031.jpg` (thật 28, đếm 10).
+   ![](docs/errors/9999941_00000_d_0000031.jpg)
+   Hàng xe trên cây cầu xa chỉ rộng ~10–15 px ở ảnh gốc, còn ~4 px sau khi thu về 640; model bỏ sót gần hết.
+   Có một box sai ở mép phải (cửa sổ toà nhà bị nhận là xe).
+2. **Góc nhìn thẳng từ trên xuống + cây che** — `docs/errors/9999947_00000_d_0000026.jpg` (thật 31, đếm 9).
+   ![](docs/errors/9999947_00000_d_0000026.jpg)
+   Xe máy, xe đạp đỗ dưới tán cây và trong bóng râm ở hai mép ảnh; nhìn thẳng xuống nên chỉ thấy mặt trên rất nhỏ.
+   Phần lớn ảnh train là góc nghiêng nên model ít gặp kiểu nhìn này.
+3. **Ban đêm, đèn neon, xe đỗ sát nhau** — `docs/errors/0000074_16210_d_0000032.jpg` (thật 11, đếm 3).
+   ![](docs/errors/0000074_16210_d_0000032.jpg)
+   Hàng xe máy/xe đạp đỗ sát nhau trước cửa hàng, thiếu sáng và bị người đi bộ che; cảnh đêm ít trong train
+   vì bộ lọc ≥ 10 xe ưu tiên cảnh ban ngày đông xe.
+4. **Nhãn khó / mơ hồ + vật bị cắt mép** — `docs/errors/0000370_00000_d_0000250.jpg` (thật 12, đếm 2).
+   ![](docs/errors/0000370_00000_d_0000250.jpg)
+   Xe ba bánh chở trên thùng xe tải được gán nhãn riêng từng chiếc, đầu kéo và rơ-moóc là hai box chồng nhau;
+   xe tải góc phải bị cột đèn che và cắt ở mép ảnh. Ảnh ngược sáng, mờ hơi nước. Một phần "lỗi" ở đây là do cách
+   gán nhãn, cho thấy sai số đếm cũng phụ thuộc định nghĩa thế nào là "một xe".
+
+**Giới hạn của phép đo:** test chỉ 80 ảnh từ 17 cảnh, toàn bộ là ảnh drone ở Trung Quốc, chưa có ảnh giao thông
+Việt Nam; nhãn test là nhãn gốc VisDrone, chưa được rà tay; sai số đếm tính trên tổng số xe nên đếm thừa và đếm thiếu
+ở hai lớp khác nhau có thể bù trừ nhau.
 
 ## 5. App
-> Mô tả cách app dùng kết quả model để đếm, cảnh báo hoặc đo. Dùng tên như `docs/demo.gif` hoặc lưu nhiều tệp trong `docs/demo/`. Nếu dùng tên file khác hoặc link, khai báo ở mục này, ví dụ `Demo: docs/man-hinh-app.png` hoặc `Demo: https://…`.
+
+`src/app.py` nhận một ảnh, một thư mục ảnh hoặc một video:
+- Chạy model với ngưỡng `models/conf.txt`, **đếm số xe theo từng lớp** và tổng mỗi frame.
+- **Cảnh báo ùn tắc** khi tổng ≥ N xe (mặc định 40). Class `CongestionAlert` có debounce: chỉ bật sau `--min-frames`
+  frame liên tiếp vượt ngưỡng và chỉ tắt sau `--min-frames` frame liên tiếp dưới ngưỡng, nên cảnh báo trên video không
+  chớp theo từng frame (có unit test trong `tests/test_app.py`).
+- Đầu ra: ảnh/video có vẽ box, dòng đếm theo lớp và băng đỏ `CONGESTION ALERT`, kèm CSV đếm theo frame.
+
+Demo: chạy app trên 80 ảnh test, cảnh báo bật ở 15 ảnh. Lưu trong `docs/demo/`: 2 ảnh có cảnh báo
+(`9999979_00000_d_0000017_out.jpg`, `9999947_00000_d_0000007_out.jpg`), 2 ảnh không cảnh báo
+(`9999938_00000_d_0000044_out.jpg`, `9999938_00000_d_0000013_out.jpg`) và bảng đếm `docs/demo/test_counts.csv`.
+
+![](docs/demo/9999979_00000_d_0000017_out.jpg)
 
 ## 6. Thử nghiệm thêm (tuỳ chọn)
-> Ghi điều đã thay đổi và kết quả trên cùng tập val. Nếu báo thêm baseline zero-shot, ghi cấu hình của cả hai đã chốt trên val và kết quả đo trên cùng tập test.
+
+Chưa làm. Dự định: train lại với `imgsz=1280` (cùng dữ liệu, cùng số epoch) và so sánh recall motor và sai số đếm
+trên cùng tập val, vì lỗi chính hiện tại là xe nhỏ bị mất chi tiết khi resize về 640.
 
 ## 7. Hạn chế và bước tiếp
-> App sẽ hỏng ở đâu ngoài đời? Nếu có thêm một tuần, bạn làm gì?
+
+- **Sẽ hỏng ở đâu ngoài đời:** xe máy dày đặc kiểu Việt Nam (recall motor hiện chỉ ~0.27, nên số đếm thấp hơn thực
+  tế và cảnh báo bật trễ); ban đêm, mưa, ngược sáng; drone bay cao hoặc nhìn thẳng xuống; camera cố định ở góc khác
+  góc drone. Ngưỡng N = 40 chọn tạm, chưa hiệu chỉnh theo từng điểm giám sát.
+- **Nếu có thêm một tuần:** train với ảnh lớn hơn (1280) hoặc cắt ảnh thành tile (SAHI) để giữ chi tiết xe nhỏ;
+  dùng toàn bộ 6471 ảnh train và nhiều epoch hơn; thu thêm ảnh/video giao thông Việt Nam từ góc cao, auto-label bằng
+  model hiện tại rồi sửa tay; rà tay toàn bộ nhãn test; chọn N theo dữ liệu lịch sử của từng điểm giám sát.
 
 ## 8. Cách chạy lại
-> Ghi lệnh cài, train, đo và chạy app từ gốc repo. Ghi đường dẫn dữ liệu, trọng số và cấu hình ngưỡng theo gốc repo. Nếu tệp lưu ở ngoài Git, ghi link và vị trí cần đặt sau khi tải.
+
+Trên Kaggle Notebook (GPU T4, bật Internet), từ gốc repo:
+
+```sh
+git clone https://github.com/mKhaiTruong/K5-L3-Track4-DAY18-TruongDangMinhKhue-2A202603785-2DPerceptionVisionApp.git repo
+cd repo
+pip install -q ultralytics          # không dùng -U để giữ bản torch có sẵn của Kaggle
+python src/download_visdrone.py     # tải VisDrone vào datasets/VisDrone (git-ignored)
+python src/build_dataset.py --max-train 2000   # gộp lớp, lọc, chia theo cảnh -> datasets/drone3/data.yaml
+python src/train.py --epochs 20 --imgsz 640 --device 0   # -> models/final.pt, docs/train-log.csv
+python src/select_conf.py           # chỉ dùng val -> models/conf.txt, docs/val-conf-sweep.csv
+python src/evaluate.py              # đo test một lần -> docs/test-metrics.txt, docs/errors/
+python src/app.py --source datasets/drone3/images/test --threshold 40   # -> docs/demo/
+```
+
+Chạy app trên máy khác với trọng số có sẵn trong repo (`models/final.pt`, `models/conf.txt`):
+
+```sh
+pip install ultralytics
+python src/app.py --source path/to/anh_hoac_video --threshold 40 --min-frames 15
+```
+
+Unit test (không cần GPU): `pip install pytest numpy` rồi `python -m pytest tests`.

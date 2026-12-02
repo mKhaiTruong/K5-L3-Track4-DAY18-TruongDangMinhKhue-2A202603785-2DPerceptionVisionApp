@@ -1,0 +1,6 @@
+Config: min_vehicles=10 val_frac=0.15 test_size=80 max_train=2000 seed=0
+Source images scanned: train=6471, val=548, test=1610
+Kept after curation + split: 3200
+train: 2000 images, 188 scenes, boxes: motor=18519, car=64706, large=6979
+val: 1120 images, 33 scenes, boxes: motor=9790, car=25685, large=2987
+test: 80 images, 17 scenes, boxes: motor=449, car=1861, large=237

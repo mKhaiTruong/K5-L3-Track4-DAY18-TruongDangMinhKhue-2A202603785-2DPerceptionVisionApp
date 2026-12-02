@@ -1,0 +1,8 @@
+Kết quả test: Recall motor = 0.265
+Kết quả test: Count error = 0.243
+test images: 80 | conf (chosen on val): 0.2 | IoU match: 0.5
+motor: recall=0.265 precision=0.484
+car: recall=0.642 precision=0.657
+large: recall=0.392 precision=0.560
+mAP50 (Ultralytics, conf-independent) = 0.429
+mAP50-95 (Ultralytics) = 0.241
